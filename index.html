@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#104b63">
+  <meta name="description" content="A seaside sushi puzzle. Send pieces to the belt, match three, and build a collection with Chef Miso.">
+  <title>Maki Bay • Sushi Sort</title>
+  <link rel="icon" href="art/icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="game" aria-label="Maki Bay">
+    <canvas id="canvas" role="img" aria-label="Sushi conveyor and prep board"></canvas>
+    <nav id="input" aria-label="Game controls"></nav>
+    <div id="notice" aria-live="polite"></div>
+    <div id="scrim" hidden><section id="dialog" role="dialog" aria-modal="true" aria-labelledby="title" tabindex="-1"></section></div>
+    <div id="loading"><img src="art/icon.png" alt=""><strong>Maki Bay</strong><span>Setting the table…</span></div>
+  </main>
+  <script src="js/engine.js"></script>
+  <script src="js/integrations.js"></script>
+  <script src="js/weekly.js"></script>
+  <script src="js/profile.js"></script>
+  <script src="js/view.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
+
