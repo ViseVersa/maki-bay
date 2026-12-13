@@ -1,0 +1,18 @@
+{
+  "appId": "com.makibay.puzzle",
+  "appName": "Maki Bay",
+  "webDir": "www",
+  "backgroundColor": "#165B70",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "hidden": true,
+      "insetsHandling": "native",
+      "initialViewportFitValueHint": "cover"
+    }
+  },
+  "loggingBehavior": "debug"
+}

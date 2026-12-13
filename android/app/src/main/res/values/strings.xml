@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Maki Bay</string>
+    <string name="title_activity_main">Maki Bay</string>
+    <string name="package_name">com.makibay.puzzle</string>
+    <string name="custom_url_scheme">com.makibay.puzzle</string>
+</resources>
