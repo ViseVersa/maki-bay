@@ -6,8 +6,9 @@
   const ctx=canvas.getContext('2d',{alpha:false})
   const art={}, buttons={}
   const ink='#422337', navy='#132f49', paper='#fff6df'
-  let H=840, dpr=2, L, last, tap, action, lastFrame=0, pressed=null, dirty=true, settled=false
-  const effects=[]
+  let H=840, dpr=2, L, kitchen, tap, action, lastFrame=0, pressed=null, dirty=true, settled=false, chime
+  const motion=new MakiMotion.Motion()
+  const {slot,smooth}=MakiMotion
   const rects=[[15,72,405,315],[428,44,381,351],[830,66,415,326],
     [45,455,330,360],[422,446,369,376],[824,418,424,402],[34,853,361,384],[446,829,331,425],[826,868,403,357]]
   const ids=[[42,46,350,364],[448,65,344,349],[861,49,355,368],[16,474,398,341],[426,446,398,372],
@@ -200,6 +201,7 @@
   }
   function dot(x,y) { oval(x,y,6.5,6.5,'#ff5045','#fff8d9',1.7) }
   function plate(x,y,r,active,danger) {
+    if(r<7)return
     oval(x,y+3,r,r*.82,'#161c2c')
     oval(x,y,r,r*.82,active?'#f3c895':'#465368','#1b2436',1.5)
     oval(x,y-2,r-1,r*.81-1,active?'#fff9e4':'#263348',danger?'#ff9a5d':active?'#fffdf1':'#667382',1.65)
@@ -221,35 +223,132 @@
     }
     for(const edge of [y+1,y+h-9])box(-3,edge,406,8,0,grad(edge,8,['#ffda8e','#d97e43','#9b4729']),'#552735',1.7)
     const r=Math.min(step*.445,(h-24)*.535)
-    const anim=last && t-last.time<last.span && !D.reduced
-    const event=anim?last.events[0]:null
-    const p=anim?clamp((t-last.time)/145):1
-    const e=1-(1-p)**3
-    for(let i=slots-1;i>=0;i--)plate(bx(i),by,r,i<b.belt.length,b.belt.length===slots-1 && i===slots-1)
     const size=r*1.54
-    if(event?.kind==='load' && p<1) {
-      event.before.forEach((k,i)=>food(k,bx(i+e),by-4,size,true))
-      const sx=L.cx(event.column)
-      food(event.k,sx+(bx(0)-sx)*e,L.front+(by-4-L.front)*e-Math.sin(p*Math.PI)*36,55+(size-55)*e,true)
-      const linked=last.events.slice(1).find(item=>item.kind==='load')
-      if(linked) {
-        const q=p*p
-        food(linked.k,sx+(bx(0)-sx)*q,L.front+L.rowH+(by-4-L.front-L.rowH)*q,50+(size-50)*q,true)
+    const danger=b.belt.length===slots-1
+    for(let i=slots-1;i>=0;i--)plate(bx(i),by,r,false,danger&&i===slots-1)
+    if(D.reduced){
+      b.belt.forEach((k,i)=>{plate(bx(i),by,r,true);food(k,bx(i),by-4,size,true)})
+      return
+    }
+    const flights=[],rides=[]
+    function slidePlate(x,y,visibility) {
+      if(visibility<=0)return
+      ctx.save()
+      ctx.globalAlpha*=visibility
+      plate(x,y,r*(.72+.28*visibility),true)
+      ctx.restore()
+    }
+    function ride(token,group,index=0){
+      const {land,source}=token
+      const age=t-land
+      const liftAt=group?group.at+index*33:Infinity
+      const dest=source?.magnet ? 195+index*9 : bx(slot(token,Math.min(t,liftAt)))
+      const rise=t-liftAt
+      if(age<0) {
+        flights.push({token,dest})
+        if(!source.magnet && age>-124)slidePlate(dest,by,smooth((age+124)/124))
+        return
       }
-    } else b.belt.forEach((k,i)=>food(k,bx(i),by-4,size,true))
-    if(anim) {
-      for(const item of last.events) {
-        if(item.kind==='serve') {
-          const q=clamp((t-last.time-125)/255)
-          if(p>=.86&&q<1)item.before.forEach((k,i)=>{
-            if(k===item.k) food(k,bx(i)+(200-bx(i))*q,by-4-q*(L.beltH*.5+45)-Math.sin(q*3.14)*15,size*(1-q*.86))
-          })
-        } else if(item.kind==='pull'&&p<1) {
-          const x=L.cx(item.c),y=L.cy(Math.min(L.rows-1,item.row))
-          food(item.k,x+(200-x)*e,y+(by-y)*e,54,true)
+      // The plate rocks down at impact, then the rice makes one short bounce.
+      const squash=age<156?Math.sin(age*Math.PI*2/156)*(1-age/156):0
+      if(!source?.magnet&&rise<100){
+        slidePlate(dest,by+3*squash,1-smooth(clamp(rise/100)))
+      }
+      if(rise<0)rides.push({token,x:dest,y:by-4+3*squash,age})
+    }
+    for(const token of motion.line)ride(token)
+    for(const group of motion.groups)group.pieces.forEach((token,i)=>ride(token,group,i))
+    for(const {token,x,y,age} of rides){
+      const arc=age>0&&age<160?Math.sin(Math.PI*age/160):0
+      oval(x,by+size*.23,size*.37,size*.095,'#64341c38')
+      kitchen.piece(token.k,x,y-arc*5,size,arc*.38,arc*.078,true)
+      if(age>=0&&age<160) {
+        const p=age/160
+        for(const dir of [-1,1]){
+          sparkle(x+dir*(size*.37+9*p),y-10-10*p,4*(1-p),'#fff7ac')
         }
       }
     }
+    motion.groups.forEach((group,i)=>serveTray(group,t,size,motion.groups[i+1]?.at))
+    for(const {token,dest} of flights)flight(token,dest,t,size)
+  }
+  function flight(token,dest,t,size) {
+    const {source:s,land,k}=token
+    const {cx,cy,by,laneW,rowH,rows}=L
+    const age=t-s.at, distance=land-s.at
+    const p=clamp((age-64)/(distance-64))
+    const u=smooth(p),arc=4*p*(1-p)
+    const sx=cx(s.c),sy=cy(Math.min(rows-.65,s.row))-2
+    const side=sx>200?-1:1
+    const startSize=Math.min(laneW,rowH)*(s.row<.5?.85:.735)
+    const x=sx+(dest-sx)*u
+    const floor=sy+(by-4-sy)*u
+    const hop=Math.min(78,(sy-by)*.42)*(s.magnet?1.25:1)
+    const y=floor-hop*arc
+    const span=startSize+(size-startSize)*u+arc*6
+    const lid=s.lift+(1-s.lift)*smooth(clamp((age+4)/109))
+    const opening=lid*(1-smooth(clamp((p-.27)/.70)))
+    // The shadow stays on the counter as the topping and rice leave together.
+    ctx.save()
+    ctx.globalAlpha=clamp(1-arc*.82)
+    oval(x,floor+span*.32,span*(.37-.16*arc),span*.107,'#532a3350')
+    ctx.restore()
+    const angle=side*(.26*Math.sin(p*Math.PI*1.55)*arc-.085*opening)
+    kitchen.piece(k,x,y,span,opening,angle,p>.33)
+    if(!s.magnet)kitchen.chopsticks(x,y,span,side,clamp(age/205))
+    else for(const dir of [-1,1])sparkle(x+dir*span*.51,y+12,5*arc,'#ffed7f')
+  }
+  function serveTray(group,t,size,nextAt=Infinity){
+    const elapsed=t-group.at
+    if(elapsed<0)return
+    if(!group.played){
+      group.played=true
+      if(elapsed<240&&chime)chime()
+    }
+    const {bx,by,beltY}=L
+    const spacing=nextAt-group.at
+    const enter=smooth(clamp(elapsed/175)),exit=smooth(clamp((elapsed-Math.min(372,spacing))/144))
+    const shelf=beltY+12+(1-enter)*11-exit*16
+    if(exit<1){
+      ctx.save();ctx.globalAlpha*=enter*(1-exit)
+      const w=123*enter
+      box(200-w/2,shelf,w,11,5,'#853132','#4e2430',1.8)
+      box(200-w/2,shelf-3,w,9,4,'#ed5944','#642130',1.7)
+      box(201-w/2,shelf-1,Math.max(1,w-2),2,1,'#ffe387')
+      ctx.restore()
+      group.pieces.forEach((token,i)=>{
+        const age=elapsed-i*33
+        if(age<0)return
+        const p=clamp(age/205),u=smooth(p)
+        const from=token.source?.magnet?195+i*9:bx(slot(token,group.at+i*33))
+        const dest=200+(i-1)*37
+        const arc=4*p*(1-p)
+        const bounce=age>205&&age<301?Math.sin((age-205)*Math.PI/96)*4:0
+        const x=from+(dest-from)*u
+        const y=by-4+(shelf-17-(by-4))*u-arc*37-bounce
+        const s=size+(34-size)*u
+        ctx.save()
+        ctx.globalAlpha*=1-exit
+        kitchen.piece(token.k,x,y,s,.56*arc,(i-1)*.33*arc,true)
+        ctx.restore()
+      })
+    }
+    // Each linked delivery gets a separate window for its score label.
+    const duration=Math.min(566,spacing)
+    if(elapsed<245||elapsed>=245+duration)return
+    const p=(elapsed-245)/duration
+    ctx.save()
+    ctx.globalAlpha=clamp(4*(1-p))*clamp(8*p)
+    for(let i=0;i<14;i++) {
+      const a=i*2.39996,r=28+85*p
+      const x=200+Math.cos(a)*r*1.2
+      const y=beltY+3+Math.sin(a)*r*.5-43*p+53*p*p
+      sparkle(x,y,(4+i%4)*(1-p),['#fff696','#ffbc25','#fff','#ff8874'][i%4])
+    }
+    // Keep the label below the serving board and away from the next tap.
+    const y=by+24-p*23
+    txt(group.bonus?'+5  Chef’s pick!':'Served!',200,y,22,group.bonus?'#ffed6b':'#fff','#61293a',4.6)
+    ctx.restore()
   }
   function instruction(b) {
     if (tap && performance.now()<tap.until) return tap.message
@@ -283,10 +382,8 @@
     box(6,y,388,h,20,grad(y,h,['#ffdd88','#eba45c','#ca693b']),'#813927',2.2)
     box(10,y+3,380,h-11,17,null,'#fff0a4',1.5)
     box(15,y+9,370,h-21,12,'#ae5936','#8f4128',2.4)
-    const drop=last && !D.reduced?1-clamp((t-last.time)/136):0
     for(let c=0;c<b.lanes.length;c++) {
-      const x=cx(c), lane=b.lanes[c], source=last?.events[0]
-      const z=source?.kind==='load'&&source.column===c ? drop*drop*rh*last.events.filter(e=>e.kind==='load').length : 0
+      const x=cx(c), lane=b.lanes[c]
       box(x-w/2+2,y+10,w-4,h-23,10,grad(y,h,['#b05d38','#dc8e53','#c77c47']),'#994627',1.7)
       for(let j=1;j<rows;j++) {
         const a=cy(j)
@@ -296,12 +393,15 @@
         oval(x,a-9,2.7,3,'#9c532f39')
       }
       ctx.save()
-      box(x-w/2,y+9,w,h-21,10,null)
+      box(x-w/2,y-1,w,h-11,10,null)
       ctx.clip()
-      for(let j=Math.min(lane.length,rows)-1;j>=0;j--) {
-        const d=lane[j], a=cy(j)+z, top=j===0, hover=pressed===String(c)
+      const positions=[]
+      for(let j=0;j<Math.min(lane.length,rows);j++) {
+        const d=lane[j], top=j===0
+        const a=cy(j)+(D.reduced?0:rh*motion.offset(c,j,t))
         const hint=top && b.level===1 && !b.day && b.matches.length===0 && d.k===0
         const glow=hint && !D.reduced ? .5+.5*Math.sin(t*.005) : 0
+        positions.push({a,d,glow,top})
         const tileWidth=w-(top?4:10),th=rh-(top?3:9)
         const tx=x-tileWidth/2,ty=a-th*.5
         box(tx,ty+2,tileWidth,th-1,11,top?'#a95023':'#a95633')
@@ -313,13 +413,24 @@
           box(tx+2,ty+2,tileWidth-4,th-6,10,null,'#ffab10',2+glow)
           sparkle(x+tileWidth*.33,ty+12,4+glow*2,'#ffb315')
         }
-        const s=Math.min(w,rh)*(top?.85:.735)*(hover&&top?.9:1)+glow*2
+      }
+      for(const [j,{a,d,glow,top}] of positions.entries()) {
+        const hover=top&&pressed===String(c)
+        const s=Math.min(w,rh)*(top?.85:.735)+glow*2
         if(!top && d.cover) {
           icon(7,x,a-1,s,true);txt('?',x,a,24,paper,'#9e2729',4)
-        } else food(d.k,x,a-2,s,true)
+        } else {
+          const preferred=b.belt.length?b.belt.includes(d.k):b.wish===d.k
+          const lift=D.reduced?0:Math.max(hover?.5:0,motion.lift(c,j,t,d.k,preferred))
+          if(lift>.01){
+            oval(x,a+s*.29,s*.37,s*.097,'#51263635')
+            // A small dip of the rice leaves room for each lid inside the lane.
+            kitchen.piece(d.k,x,a-2+lift*s*.098,s,lift*(top?.81:.72),0,lift>.86)
+          } else food(d.k,x,a-2,s,true)
+        }
       }
       for(let j=0;j<Math.min(lane.length,rows);j++)if(lane[j].pair) {
-        const py=cy(j)+rh/2+z
+        const py=positions[j].a+rh/2
         box(x-9,py-15,18,30,8,'#e85252','#7c2538',2)
         box(x-5,py-11,10,22,5,'#992742','#ffac67',2)
         box(x-9,py-3,18,6,3,'#ffe2a4','#7c2538')
@@ -328,6 +439,11 @@
       if(lane.length>rows) {
         box(x-15,y+h-24,30,18,9,'#743825','#ffdc94',1.4)
         txt('+'+(lane.length-rows),x,y+h-15,13)
+      }
+    }
+    if(!D.reduced&&!b.moves&&t<motion.intro+960){
+      for(let c=0;c<b.lanes.length;c++){
+        kitchen.openLane(cx(c),y,w,cx(c)>200?-1:1,t-motion.intro-42*c)
       }
     }
   }
@@ -357,45 +473,38 @@
     }
   }
   function effect(events) {
-    const time=performance.now()
-    last={events,time,span:400}
-    for(const ev of events)if(ev.kind==='serve') {
-      effects.push({time:time+150,bonus:ev.bonus, k:ev.k})
-    }
+    const b=P.board(),t=performance.now()
+    let duration=0
+    if(D.reduced) {
+      motion.clear(b.belt,t)
+      if(events.some(e=>e.kind==='serve'))chime()
+    } else duration=motion.add(events,t)
+    tap=null
     refresh()
-  }
-  function particles(t) {
-    for(let i=effects.length-1;i>=0;i--){
-      const f=effects[i],p=(t-f.time)/790
-      if(p>=1){effects.splice(i,1);continue}
-      if(p<0)continue
-      ctx.save();ctx.globalAlpha=clamp((1-p)*3)
-      if(!D.reduced)for(let j=0;j<18;j++) {
-        const angle=j*2.4
-        const x=200+Math.sin(angle)*(22+p*(65+(j%5)*27))
-        const y=L.by-20+Math.cos(angle)*90*p-116*p+140*p*p
-        sparkle(x,y,(4+j%4)*(1-p),['#fff696','#ffc143','#fff','#ff8874'][j%4])
-      }
-      txt(f.bonus?'+5  Chef’s pick!':'Served!',200,L.beltY+8-(D.reduced?0:p*32),25,f.bonus?'#ffed6b':'#fff','#61293a',5)
-      ctx.restore()
-    }
+    return duration
   }
   function hint(message) {tap={message,until:performance.now()+2600}; dirty=true}
-  function reset() {tap=last=null;effects.length=0;refresh()}
+  function reset() {
+    tap=null
+    const b=P.board()
+    motion.clear(b.belt,performance.now(),!b.moves&&!D.reduced)
+    refresh()
+  }
   function frame(t) {
     requestAnimationFrame(frame)
-    const idle=(!last||t-last.time>450)&&!effects.length
+    const echo=(t-motion.quiet-2650)%4200
+    const wave=!D.reduced && (t<motion.intro+1260 || (echo>=0&&echo<895))
+    const idle=D.reduced||(!wave && t>=motion.until)
     if(!dirty&&(!$('scrim').hidden||t-lastFrame<(idle?(D.reduced?300:40):14)))return
     const b=P.board()
     if(dirty || (b.level===1 && !b.day && !b.matches.length))settled=false
     lastFrame=t; dirty=false
+    motion.advance(t)
     hud(b,t)
-    // Once pieces settle only the backdrop and conveyor need a repaint.
     if(!settled || !idle)board(b,t)
     banner(b);belt(b,t)
     if(!settled || !idle)dock(b)
     settled=idle
-    particles(t)
   }
   const pending={}
   function loadArt(key) {
@@ -405,10 +514,12 @@
     })()
     return pending[key]
   }
-  async function init(handle) {
+  async function init(handle,onServe) {
     action=handle
+    chime=onServe
     const files=['food','icons','bay',D.theme]
     await Promise.all([...files.map(loadArt),document.fonts.load('16px Lilita'), document.fonts.load('600 16px Fredoka')])
+    kitchen=MakiSushi.create(ctx,art.food,rects)
     resize()
     window.addEventListener('resize',resize)
     for(const name of ['pointerup','pointercancel','blur'])window.addEventListener(name,()=>{pressed=null;dirty=true})

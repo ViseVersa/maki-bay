@@ -221,8 +221,8 @@
     if(!events.length)return
     const b=P.board(),served=events.some(e=>e.kind==='serve')
     const status=M.status(b)
-    sound(served?'serve':'tap');buzz(served?23:8)
-    V.effect(events)
+    sound('tap');buzz(served?23:8)
+    const duration=V.effect(events)
     if(b.moves===1)P.log('level_start',P.context())
     if(served)P.log('serve',{...P.context(),tips:b.tips})
     if(status==='won')P.complete()
@@ -234,7 +234,7 @@
         locked=false
         sound(status==='won'?'win':'jam')
         status==='won'?result():jam()
-      },D.reduced?80:status==='won'?730:340)
+      },D.reduced?80:Math.max(390,duration-(served?200:110)))
     }
   }
   function boost(key,confirmed=false){
@@ -253,9 +253,9 @@
     if(D[field])D[field]--
     else D.coins-=cost
     P.log('booster',{...P.context(),key})
-    dismiss();V.reset()
+    dismiss()
     if(mag)after(events)
-    else {P.save();sound('reward');say('Extra plate added')}
+    else {V.reset();P.save();sound('reward');say('Extra plate added')}
   }
   async function external(id) {
     const before=screen
@@ -376,7 +376,7 @@
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend()})
   window.addEventListener('pagehide',suspend)
-  V.init(handle).then(()=>{
+  V.init(handle,()=>sound('serve')).then(()=>{
     start()
     setInterval(tick,1000)
     window.Capacitor?.Plugins?.App?.addListener('backButton',back)
