@@ -18,6 +18,7 @@ Plan around mystery boxes, linked pieces and five-plate rush hours. Return for a
 
 - Tap or click a piece in the top row. On a keyboard, use keys 1–5.
 - Use Undo or press Z to reverse your last tap. Escape opens the pause menu.
+- Turn on **Reduce motion** in the pause menu to skip the opening wave, animated pickups and serving sequence.
 - Tap the recipe book to claim rewards. The game saves progress locally on the current device and browser.
 
 ## Run locally
@@ -35,6 +36,8 @@ The same Canvas game runs in a browser and inside the Android and iOS Capacitor 
 ~~~sh
 node --test tests/*.test.cjs
 ~~~
+
+If Playwright is available, run `node tools/browser-smoke.cjs` and `node tools/motion-smoke.cjs` to exercise the game in Chromium. Set `BROWSER_EXE` to use an installed Chrome or Edge executable. The motion checks simulate overlapping taps, undo, magnet pulls and linked serves. They also verify that the reduced-motion board stays still after a tap.
 
 For native development, install dependencies with npm ci. Run npm run android to open Android Studio, or npm run ios on macOS to open Xcode.
 
